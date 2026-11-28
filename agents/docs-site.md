@@ -17,23 +17,38 @@ and the layout.
 
 A versioned build runs on a patched copy of `zensical.toml`, written beside it and removed after the
 build: `site_url` ends in `latest/`, so every canonical link points at the newest release,
-`extra.version` turns on the theme's version selector, `extra.docs_version` names the version, and
-`theme.custom_dir` points at `scripts/docs-overrides`. A tag builds in a temporary worktree with its
-own `uv.lock`. The override comes from the checkout running the script, and has to work with the
-Zensical of every published tag (0.0.56 for 0.3 and 0.4). It fills in the banner that the theme
-shows on every version but the newest release, linking to the same page under `latest/`, and
-replaces the theme's banner script. That script passes a relative `base_url` to `new URL` without a
-base, and throws on every page. A plain `uv run zensical build` or `serve` has no selector and no
-banner.
+`extra.version` turns on the theme's version selector, `extra.docs_version` names the version,
+`extra.scope` is the site's root path, and `theme.custom_dir` points at `scripts/docs-overrides`.
+With one scope, every version keeps the browser's settings, such as the colour scheme and the
+repository facts, under the same keys. A tag builds in a temporary worktree with its own `uv.lock`.
+The override comes from the checkout running the script, and has to work with the Zensical of every
+published tag (0.0.56 for 0.3 and 0.4). It fills in the banner that the theme shows on every version
+but the newest release, linking to the same page under `latest/`, and replaces the theme's banner
+script. That script passes a relative `base_url` to `new URL` without a base, and throws on every
+page. The theme writes a version's own `404.html` with absolute paths under `site_url`, and the
+build points them at the version's folder. Pages serves the root `404.html` alone, and the theme's
+404 page still resolves `search.json` against a base without a trailing slash, as the 404 page of a
+plain build does. A plain `uv run zensical build` or `serve` has no selector and no banner.
 
-The banner's style lives at the site root, in the `versions.css` that `docs_versions.py assemble`
-writes beside `versions.json` from its `VERSIONS_CSS`. The override links it from every page. A
-restyle then reaches the archived versions at the next deploy, with no rebuild. It colours the
-banner with the MCS variables of `mcs.css`, which 0.3 and 0.4 both define: gray 100 under gray 900
-text with an orange 700 link and a gray 200 hairline in the light scheme, and gray 900 under gray
-100 with orange 500 and gray 800 in the dark one, keyed on the body's `slate` scheme since the
-banner's container forces the light one. A link hovers to orange 800 or 300, as the site's links do.
-Without the file, as on a version served alone, the banner keeps the theme's yellow warning style.
+Two files at the site root, which `docs_versions.py assemble` writes beside `versions.json` from
+`VERSIONS_CSS` and `VERSIONS_JS`, hold the banner's style and the selector's behaviour. The override
+loads both from every page. A change to either then reaches the archived versions at the next
+deploy, with no rebuild. `versions.css` colours the banner with the MCS variables of `mcs.css`,
+which 0.3 and 0.4 both define: gray 100 under gray 900 text with an orange 700 link and a gray 200
+hairline in the light scheme, and gray 900 under gray 100 with orange 500 and gray 800 in the dark
+one, keyed on the body's `slate` scheme since the banner's container forces the light one. A link
+hovers to orange 800 or 300, as the site's links do. Without the file, as on a version served alone,
+the banner keeps the theme's yellow warning style.
+
+`versions.js` marks the document with `data-version-select="click"` and opens the version selector
+on a click instead of on hover. The theme adds the selector once `versions.json` has loaded, and the
+script listens on the document: a click on the button, or Enter or Space on it, toggles
+`md-version--open` and `aria-expanded`, and a click elsewhere, Escape, focus leaving the list or a
+pick closes it. Under the mark, `versions.css` keeps the list closed on hover and focus, moves it
+below the button, clear of it for a second click, hides it from the tab order while closed, and
+opens it on `md-version--open` with the theme's transition. Without the script, as on a page cached
+from before it, nothing sets the mark, and the theme's hover and focus rules open the list as
+before.
 
 The site's look is CSS over Zensical's modern variant, with no template override and no script apart
 from that override. `docs/stylesheets/mcs.css` lists the MCS entries as `--mcs-<hue>-<step>`, equal

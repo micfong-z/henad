@@ -3,10 +3,10 @@
 
 The site at the `site_url` of `zensical.toml` holds one folder per minor release, built at the release's tag, a `latest`
 folder holding a copy of the newest release, and a `dev` folder built from `master`. `versions.json` at the root lists
-them for the theme's version selector, `versions.css` styles the banner on an outdated version, `index.html` redirects
-to `latest/`, and `404.html` sends a path whose first segment names no version, such as `/henad/guide/app/`, to the same
-path under `latest/`. The `docs-site` branch keeps the released folders, and the docs workflow adds the rest at deploy
-time.
+them for the theme's version selector, `versions.css` styles the banner on an outdated version, `versions.js` opens the
+selector on a click, `index.html` redirects to `latest/`, and `404.html` sends a path whose first segment names no
+version, such as `/henad/guide/app/`, to the same path under `latest/`. The `docs-site` branch keeps the released
+folders, and the docs workflow adds the rest at deploy time.
 
     python3 scripts/docs_versions.py build dev /tmp/dev                 # the working tree, as dev
     python3 scripts/docs_versions.py build 0.4 /tmp/0.4 --ref v0.4.0    # a tag, in a temporary worktree
@@ -41,8 +41,11 @@ ARCHIVE_BRANCH = "docs-site"
 DEV = "dev"
 LATEST = "latest"
 
-# Stylesheet at the site root that every version links, so that a restyle of the banner needs a deploy and no rebuild.
-# The banner's container forces the light scheme, and the dark colours key on the scheme of the body.
+# Stylesheet and script at the site root that every version loads, so that a change to either needs a deploy and no
+# rebuild. The stylesheet colours the banner on an outdated version. The banner's container forces the light scheme,
+# and the dark colours key on the scheme of the body. With the script loaded, the version selector opens on a click
+# instead of on hover or focus. Its list opens below the button, which stays clickable to close it, and stays out of
+# the tab order while it is closed. Without the script, the theme's hover and focus rules still open it.
 VERSIONS_CSS = """\
 [data-md-component="outdated"] .md-banner {
   background-color: var(--mcs-gray-100);
@@ -71,6 +74,75 @@ VERSIONS_CSS = """\
 [data-md-color-scheme="slate"] [data-md-component="outdated"] .md-banner a:is(:hover, :focus) {
   color: var(--mcs-orange-300);
 }
+
+[data-version-select="click"] .md-version .md-version__list {
+  top: 2.2rem;
+}
+
+[data-version-select="click"] .md-version .md-version__list,
+[data-version-select="click"] .md-version:is(:hover, :focus-within) .md-version__list {
+  max-height: 0;
+  opacity: 0;
+  visibility: hidden;
+  animation: none;
+  transition: max-height 0ms 0.5s, visibility 0ms 0.5s, opacity 0.25s 0.25s;
+}
+
+[data-version-select="click"] .md-version.md-version--open .md-version__list {
+  max-height: 10rem;
+  opacity: 1;
+  visibility: visible;
+  transition: max-height 0ms, visibility 0ms, opacity 0.25s;
+}
+"""
+
+VERSIONS_JS = """\
+(function () {
+  var OPEN = "md-version--open";
+
+  function close(selector) {
+    selector.classList.remove(OPEN);
+    var button = selector.querySelector(".md-version__current");
+    if (button) button.setAttribute("aria-expanded", "false");
+  }
+
+  function closeAll(except) {
+    document.querySelectorAll("." + OPEN).forEach(function (selector) {
+      if (selector !== except) close(selector);
+    });
+  }
+
+  document.documentElement.setAttribute("data-version-select", "click");
+
+  // The theme adds the selector once versions.json has loaded, and the listeners sit on the document.
+  document.addEventListener("click", function (event) {
+    var button = event.target instanceof Element ? event.target.closest(".md-version__current") : null;
+    if (!button) {
+      closeAll(null);
+      return;
+    }
+    var selector = button.closest(".md-version");
+    var open = !selector.classList.contains(OPEN);
+    closeAll(selector);
+    selector.classList.toggle(OPEN, open);
+    button.setAttribute("aria-expanded", String(open));
+  });
+
+  document.addEventListener("keydown", function (event) {
+    if (event.key !== "Escape") return;
+    var selector = document.querySelector("." + OPEN);
+    if (!selector) return;
+    close(selector);
+    if (selector.contains(document.activeElement)) selector.querySelector(".md-version__current").focus();
+  });
+
+  document.addEventListener("focusin", function (event) {
+    var target = event.target instanceof Element ? event.target : null;
+    if (target && target.matches(".md-version__current") && !target.hasAttribute("aria-expanded"))
+      target.setAttribute("aria-expanded", "false");
+    closeAll(target ? target.closest("." + OPEN) : null);
+  });
+})();
 """
 
 # `0.4`, the folder of a minor release.
@@ -256,7 +328,9 @@ def patch_config(document: dict, version: str, base: str, site_dir: str) -> dict
 
     The canonical link of every page points at the page under `latest/` of `base`. `extra.version` turns on the
     theme's version selector and its banner on an outdated version, and the override in `scripts/docs-overrides`
-    fills the banner in. `site_dir` is the folder, relative to the configuration, that the build writes.
+    fills the banner in. `extra.scope` is the path of `base`, so that every version keeps its settings in the browser,
+    such as the colour scheme, under one key. `site_dir` is the folder, relative to the configuration, that the build
+    writes.
     """
     patched = copy.deepcopy(document)
     project = patched.get("project", patched)
@@ -265,12 +339,23 @@ def patch_config(document: dict, version: str, base: str, site_dir: str) -> dict
     extra = project.setdefault("extra", {})
     extra["version"] = {"provider": "mike", "default": LATEST, "alias": True}
     extra["docs_version"] = version
+    extra["scope"] = urlsplit(base).path
     theme = project.get("theme", {})
     if isinstance(theme, str):
         theme = {"name": theme}
     theme["custom_dir"] = str(OVERRIDES)
     project["theme"] = theme
     return patched
+
+
+def localize_not_found(page: str, base: str, version: str) -> str:
+    """Returns the text of a version's own `404.html` with its links to `latest/` pointed at `version`.
+
+    The theme writes the 404 page with absolute paths under `site_url`, which every version sets to `latest/`.
+    Otherwise the page of an older version loads the styles and the navigation of the newest release.
+    """
+    path = urlsplit(base).path
+    return re.sub(re.escape(f"{path}{LATEST}") + r'(?=[/"])', f"{path}{version}", page)
 
 
 def git(*arguments: str) -> str:
@@ -332,6 +417,10 @@ def build(version: str, destination: Path, ref: str | None) -> None:
             config.write_text(to_toml(patch_config(read_config(tree), version, base, site.name)), encoding="utf-8")
             command = ["uv", "run", "--locked", "zensical", "build", "--config-file", config.name]
             subprocess.run(command, cwd=tree, check=True)
+            not_found = site / "404.html"
+            if not_found.is_file():
+                text = not_found.read_text(encoding="utf-8")
+                not_found.write_text(localize_not_found(text, base, version), encoding="utf-8")
             if destination.exists():
                 destination.rmdir()
             destination.parent.mkdir(parents=True, exist_ok=True)
@@ -387,7 +476,8 @@ def assemble(archive: Path, dev: Path, destination: Path) -> list[dict]:
     """Assembles the whole site into `destination` from the release folders of `archive` and the `dev` build.
 
     The newest release is copied twice, as itself and as `latest`, and the root gets `versions.json`, `versions.css`,
-    `index.html` and `404.html`. Returns the entries of `versions.json`.
+    `versions.js`, `index.html`, `404.html` and the newest release's `sitemap.xml`. Returns the entries of
+    `versions.json`.
 
     Raises `DocsVersionError` when `archive` or `dev` is missing or `destination` is taken.
     """
@@ -406,12 +496,17 @@ def assemble(archive: Path, dev: Path, destination: Path) -> list[dict]:
     if releases:
         shutil.copytree(archive / releases[0], destination / LATEST)
     shutil.copytree(dev, destination / DEV)
+    # The sitemap of the newest release lists the canonical address of every page, under `latest/`.
+    sitemap = destination / default_version(releases) / "sitemap.xml"
+    if sitemap.is_file():
+        shutil.copyfile(sitemap, destination / "sitemap.xml")
 
     manifest = versions_manifest(releases)
     default = default_version(releases)
     prefix = urlsplit(base).path
     (destination / "versions.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     (destination / "versions.css").write_text(VERSIONS_CSS, encoding="utf-8")
+    (destination / "versions.js").write_text(VERSIONS_JS, encoding="utf-8")
     (destination / "index.html").write_text(index_page(default), encoding="utf-8")
     not_found = not_found_page(site_name, prefix, known_segments(manifest), default)
     (destination / "404.html").write_text(not_found, encoding="utf-8")

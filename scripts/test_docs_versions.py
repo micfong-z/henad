@@ -13,12 +13,14 @@ from docs_versions import (
     OVERRIDES,
     ROOT,
     VERSIONS_CSS,
+    VERSIONS_JS,
     DocsVersionError,
     assemble,
     default_version,
     fallback_path,
     index_page,
     known_segments,
+    localize_not_found,
     not_found_page,
     patch_config,
     read_config,
@@ -97,6 +99,15 @@ class PageTests(unittest.TestCase):
         self.assertIn('var prefix = "/henad/", known = ["dev", "0.4", "latest", "0.3"], fallback = "latest";', page)
         self.assertIn('<a href="/henad/latest/">Go to the latest release.</a>', page)
 
+    def test_a_version_404_page_points_at_its_own_folder(self):
+        page = '<link href="/henad/latest/assets/main.css"><script>{"base":"/henad/latest"}</script>'
+        page += '<a href="/henad/latest/../latest/">x</a><a href="/henad/latest-notes/">y</a>'
+        self.assertEqual(
+            localize_not_found(page, "https://example.org/henad/", "0.3"),
+            '<link href="/henad/0.3/assets/main.css"><script>{"base":"/henad/0.3"}</script>'
+            '<a href="/henad/0.3/../latest/">x</a><a href="/henad/latest-notes/">y</a>',
+        )
+
     def test_the_index_redirects_to_latest(self):
         page = index_page("latest")
         self.assertIn('content="0; url=latest/"', page)
@@ -112,6 +123,7 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(project["site_dir"], ".site-0.3")
         self.assertEqual(project["extra"]["version"], {"provider": "mike", "default": "latest", "alias": True})
         self.assertEqual(project["extra"]["docs_version"], "0.3")
+        self.assertEqual(project["extra"]["scope"], "/henad/")
         self.assertEqual(project["theme"]["custom_dir"], str(OVERRIDES))
         self.assertEqual(document["project"]["theme"], {})
         self.assertNotIn("extra", document["project"])
@@ -142,6 +154,7 @@ class AssembleTests(unittest.TestCase):
             for version in ["0.3", "0.4"]:
                 (archive / version).mkdir(parents=True)
                 (archive / version / "index.html").write_text(version)
+                (archive / version / "sitemap.xml").write_text(f"sitemap {version}")
             (archive / "README.md").write_text("branch")
             dev.mkdir()
             (dev / "index.html").write_text("dev")
@@ -151,9 +164,13 @@ class AssembleTests(unittest.TestCase):
             self.assertEqual([entry["version"] for entry in manifest], ["dev", "0.4", "0.3"])
             self.assertEqual(
                 sorted(path.name for path in site.iterdir()),
-                ["0.3", "0.4", "404.html", "dev", "index.html", "latest", "versions.css", "versions.json"],
+                [
+                    *["0.3", "0.4", "404.html", "dev", "index.html", "latest"],
+                    *["sitemap.xml", "versions.css", "versions.js", "versions.json"],
+                ],
             )
             self.assertEqual((site / "latest" / "index.html").read_text(), "0.4")
+            self.assertEqual((site / "sitemap.xml").read_text(), "sitemap 0.4")
             self.assertEqual((site / "dev" / "index.html").read_text(), "dev")
             self.assertEqual(json.loads((site / "versions.json").read_text()), manifest)
 
@@ -169,9 +186,30 @@ class AssembleTests(unittest.TestCase):
                 self.assertIn(f"var({variable})", stylesheet)
             self.assertIn('[data-md-color-scheme="slate"] [data-md-component="outdated"] .md-banner {', stylesheet)
 
-    def test_the_override_links_the_root_stylesheet(self):
+    def test_the_selector_script_is_written_at_the_root(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            scratch = Path(scratch)
+            (scratch / "archive").mkdir()
+            (scratch / "dev").mkdir()
+            assemble(scratch / "archive", scratch / "dev", scratch / "site")
+            script = (scratch / "site" / "versions.js").read_text()
+            self.assertEqual(script, VERSIONS_JS)
+            self.assertIn('setAttribute("data-version-select", "click")', script)
+            self.assertIn('closest(".md-version__current")', script)
+            self.assertIn('"aria-expanded"', script)
+
+    def test_the_stylesheet_opens_the_list_on_the_open_class_alone(self):
+        closed = '[data-version-select="click"] .md-version:is(:hover, :focus-within) .md-version__list'
+        opened = '[data-version-select="click"] .md-version.md-version--open .md-version__list'
+        self.assertIn(closed, VERSIONS_CSS)
+        self.assertIn(opened, VERSIONS_CSS)
+        # Without the script nothing sets the attribute, and the theme's hover and focus rules apply.
+        self.assertNotIn("\n.md-version", VERSIONS_CSS)
+
+    def test_the_override_loads_the_root_stylesheet_and_script(self):
         override = (OVERRIDES / "main.html").read_text()
-        self.assertIn('href="{{ base_url }}/../versions.css"', override)
+        self.assertIn('<link rel="stylesheet" href="{{ base_url }}/../versions.css">', override)
+        self.assertIn('<script src="{{ base_url }}/../versions.js" defer></script>', override)
 
     def test_a_taken_destination_is_rejected(self):
         with tempfile.TemporaryDirectory() as scratch:

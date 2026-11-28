@@ -2,14 +2,15 @@
   Theme override of a versioned build, which `scripts/docs_versions.py` adds to the build's configuration.
 
   The banner sits on every page of every version. The theme shows it on a version whose entry in `versions.json`
-  has no alias matching `extra.version.default`, and keeps it hidden on the newest release. Its style comes from
-  `versions.css` at the site root, which the docs workflow deploys with the site.
+  has no alias matching `extra.version.default`, and keeps it hidden on the newest release. The docs workflow deploys
+  `versions.css`, the banner's style, and `versions.js`, which opens the version selector on a click, at the site root.
 -#}
 {% extends "base.html" %}
 
 {% block extrahead %}
   {{ super() }}
   <link rel="stylesheet" href="{{ base_url }}/../versions.css">
+  <script src="{{ base_url }}/../versions.js" defer></script>
 {% endblock %}
 
 {% block outdated %}
