@@ -12,6 +12,7 @@ from pathlib import Path
 from docs_versions import (
     OVERRIDES,
     ROOT,
+    VERSIONS_CSS,
     DocsVersionError,
     assemble,
     default_version,
@@ -150,11 +151,27 @@ class AssembleTests(unittest.TestCase):
             self.assertEqual([entry["version"] for entry in manifest], ["dev", "0.4", "0.3"])
             self.assertEqual(
                 sorted(path.name for path in site.iterdir()),
-                ["0.3", "0.4", "404.html", "dev", "index.html", "latest", "versions.json"],
+                ["0.3", "0.4", "404.html", "dev", "index.html", "latest", "versions.css", "versions.json"],
             )
             self.assertEqual((site / "latest" / "index.html").read_text(), "0.4")
             self.assertEqual((site / "dev" / "index.html").read_text(), "dev")
             self.assertEqual(json.loads((site / "versions.json").read_text()), manifest)
+
+    def test_the_banner_stylesheet_is_written_at_the_root(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            scratch = Path(scratch)
+            (scratch / "archive").mkdir()
+            (scratch / "dev").mkdir()
+            assemble(scratch / "archive", scratch / "dev", scratch / "site")
+            stylesheet = (scratch / "site" / "versions.css").read_text()
+            self.assertEqual(stylesheet, VERSIONS_CSS)
+            for variable in ["--mcs-gray-100", "--mcs-gray-900", "--mcs-orange-700", "--mcs-orange-500"]:
+                self.assertIn(f"var({variable})", stylesheet)
+            self.assertIn('[data-md-color-scheme="slate"] [data-md-component="outdated"] .md-banner {', stylesheet)
+
+    def test_the_override_links_the_root_stylesheet(self):
+        override = (OVERRIDES / "main.html").read_text()
+        self.assertIn('href="{{ base_url }}/../versions.css"', override)
 
     def test_a_taken_destination_is_rejected(self):
         with tempfile.TemporaryDirectory() as scratch:

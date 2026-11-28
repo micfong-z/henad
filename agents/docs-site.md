@@ -26,6 +26,15 @@ replaces the theme's banner script. That script passes a relative `base_url` to 
 base, and throws on every page. A plain `uv run zensical build` or `serve` has no selector and no
 banner.
 
+The banner's style lives at the site root, in the `versions.css` that `docs_versions.py assemble`
+writes beside `versions.json` from its `VERSIONS_CSS`. The override links it from every page. A
+restyle then reaches the archived versions at the next deploy, with no rebuild. It colours the
+banner with the MCS variables of `mcs.css`, which 0.3 and 0.4 both define: gray 100 under gray 900
+text with an orange 700 link and a gray 200 hairline in the light scheme, and gray 900 under gray
+100 with orange 500 and gray 800 in the dark one, keyed on the body's `slate` scheme since the
+banner's container forces the light one. A link hovers to orange 800 or 300, as the site's links do.
+Without the file, as on a version served alone, the banner keeps the theme's yellow warning style.
+
 The site's look is CSS over Zensical's modern variant, with no template override and no script apart
 from that override. `docs/stylesheets/mcs.css` lists the MCS entries as `--mcs-<hue>-<step>`, equal
 to `ui/mcs.rs`, and `docs/stylesheets/henad.css` names them by role per scheme (`--hd-*`) and points

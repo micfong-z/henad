@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Builds the versioned documentation site and its released versions.
 
-The site at the `site_url` of `zensical.toml` holds one folder per minor release, built at the release's tag, a
-`latest` folder holding a copy of the newest release, and a `dev` folder built from `master`. `versions.json` at the
-root lists them for the theme's version selector, `index.html` redirects to `latest/`, and `404.html` sends a path
-whose first segment names no version, such as `/henad/guide/app/`, to the same path under `latest/`. The `docs-site`
-branch keeps the released folders, and the docs workflow adds the rest at deploy time.
+The site at the `site_url` of `zensical.toml` holds one folder per minor release, built at the release's tag, a `latest`
+folder holding a copy of the newest release, and a `dev` folder built from `master`. `versions.json` at the root lists
+them for the theme's version selector, `versions.css` styles the banner on an outdated version, `index.html` redirects
+to `latest/`, and `404.html` sends a path whose first segment names no version, such as `/henad/guide/app/`, to the same
+path under `latest/`. The `docs-site` branch keeps the released folders, and the docs workflow adds the rest at deploy
+time.
 
     python3 scripts/docs_versions.py build dev /tmp/dev                 # the working tree, as dev
     python3 scripts/docs_versions.py build 0.4 /tmp/0.4 --ref v0.4.0    # a tag, in a temporary worktree
@@ -39,6 +40,38 @@ OVERRIDES = Path(__file__).resolve().parent / "docs-overrides"
 ARCHIVE_BRANCH = "docs-site"
 DEV = "dev"
 LATEST = "latest"
+
+# Stylesheet at the site root that every version links, so that a restyle of the banner needs a deploy and no rebuild.
+# The banner's container forces the light scheme, and the dark colours key on the scheme of the body.
+VERSIONS_CSS = """\
+[data-md-component="outdated"] .md-banner {
+  background-color: var(--mcs-gray-100);
+  border-bottom: 1px solid var(--mcs-gray-200);
+  color: var(--mcs-gray-900);
+}
+
+[data-md-component="outdated"] .md-banner a {
+  color: var(--mcs-orange-700);
+}
+
+[data-md-component="outdated"] .md-banner a:is(:hover, :focus) {
+  color: var(--mcs-orange-800);
+}
+
+[data-md-color-scheme="slate"] [data-md-component="outdated"] .md-banner {
+  background-color: var(--mcs-gray-900);
+  border-bottom-color: var(--mcs-gray-800);
+  color: var(--mcs-gray-100);
+}
+
+[data-md-color-scheme="slate"] [data-md-component="outdated"] .md-banner a {
+  color: var(--mcs-orange-500);
+}
+
+[data-md-color-scheme="slate"] [data-md-component="outdated"] .md-banner a:is(:hover, :focus) {
+  color: var(--mcs-orange-300);
+}
+"""
 
 # `0.4`, the folder of a minor release.
 RELEASE_FOLDER = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
@@ -353,8 +386,8 @@ def publish(tag: str) -> Path:
 def assemble(archive: Path, dev: Path, destination: Path) -> list[dict]:
     """Assembles the whole site into `destination` from the release folders of `archive` and the `dev` build.
 
-    The newest release is copied twice, as itself and as `latest`, and the root gets `versions.json`, `index.html`
-    and `404.html`. Returns the entries of `versions.json`.
+    The newest release is copied twice, as itself and as `latest`, and the root gets `versions.json`, `versions.css`,
+    `index.html` and `404.html`. Returns the entries of `versions.json`.
 
     Raises `DocsVersionError` when `archive` or `dev` is missing or `destination` is taken.
     """
@@ -378,6 +411,7 @@ def assemble(archive: Path, dev: Path, destination: Path) -> list[dict]:
     default = default_version(releases)
     prefix = urlsplit(base).path
     (destination / "versions.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    (destination / "versions.css").write_text(VERSIONS_CSS, encoding="utf-8")
     (destination / "index.html").write_text(index_page(default), encoding="utf-8")
     not_found = not_found_page(site_name, prefix, known_segments(manifest), default)
     (destination / "404.html").write_text(not_found, encoding="utf-8")

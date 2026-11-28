@@ -12,7 +12,7 @@ Analysis and comparison scripts.
 - `changelog_section.py`: prints one version's `CHANGELOG.md` section, which the release workflow uses as the release body
 - `docs_rs.py`: builds each published crate's documentation as docs.rs builds it, from the crate's `[package.metadata.docs.rs]` table, for the `docs` CI job
 - `docs_versions.py`: builds the docs site's `dev/` folder or a release's folder, publishes a release tag into a worktree of the `docs-site` branch, and assembles the versioned site for the docs workflow
-- `docs-overrides/`: the theme override of every versioned build, for the banner on an outdated version
+- `docs-overrides/`: the theme override of every versioned build, for the banner on an outdated version and the link to its stylesheet, `versions.css` at the site root
 - `ci_tiers.py`: runs `cargo test` for CI's quick or full tier, prints the jobs a change needs, and checks that every line of `slow_tests.txt` matches exactly one test
 - `slow_tests.txt`: the slow tests that CI's quick tier and `./check.sh --quick` leave out
 - `check_packaging.sh`: checks the packaging rules that cargo never checks, such as workspace versions, licence copies and the template's requirements, for `./check.sh` and CI

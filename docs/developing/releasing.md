@@ -250,6 +250,7 @@ The site keeps the docs of each minor release from 0.3 on:
 ```text
 micfong-z.github.io/henad/
 ├── versions.json   dev, then the releases newest first, the newest with the alias latest
+├── versions.css    the style of the banner on an older version, linked by every version
 ├── index.html      redirects to latest/
 ├── 404.html        sends a path that names no version to the same path under latest/
 ├── latest/         a copy of the newest release
@@ -266,6 +267,7 @@ A pull request builds `dev/` alone.
 Only a run on `master` deploys, since the `github-pages` environment accepts deploys from `master` alone.
 
 Every version's pages carry a canonical link to the same page under `latest/`, and every version but the newest release shows a banner linking there.
+The banner's text is built into each version, and its style comes from `versions.css`, so a restyle reaches every version at the next deploy.
 A link from before the versions, such as `/henad/guide/app/`, reaches the same page under `latest/` through `404.html`.
 The development docs include their code from the template, the tutorial crate and the facade's example, and between releases they can show calls that the published crates lack.
 Every page that includes template or tutorial code states the Henad version it describes.
