@@ -384,6 +384,10 @@ scripts/compare_bench.py` (`--dry-run` for the matrix, `--smoke` for one small p
 ports first with `scripts/validate_ports.py`, plot with `scripts/plot_compare.py`
 Serve the docs site: `uv run zensical serve` (from repo root; `zensical build` builds without
 serving)
+Build the versioned docs site: `python3 scripts/docs_versions.py build dev <dev dir>`, then
+`python3 scripts/docs_versions.py assemble <docs-site worktree> <dev dir> <site dir>` (`publish
+v0.x.y` builds a release into the `docs-site` worktree; `docs/developing/releasing.md` holds the
+steps)
 Build the docs as docs.rs does: `python3 scripts/docs_rs.py` (crate names to narrow it, `--host` on
 a machine that is no x86_64 Linux)
 Preview a release's notes: `python3 scripts/changelog_section.py 0.1.0` (what the tag build puts in

@@ -58,6 +58,14 @@ The wasm32 steps run before any step changes the copy. To run it by hand, run ea
 from `ci.yml` with `RUNNER_TEMP` set to a directory outside any git work tree and
 `CARGO_TERM_COLOR=never`, and pass `--allow-dirty` to `cargo package` on an uncommitted tree.
 
+The docs workflow, `docs.yml`, builds the site's `dev/` folder with `python3
+scripts/docs_versions.py build dev`, which runs `uv run --locked zensical build` on a patched copy
+of `zensical.toml`. A pull request stops there. A push to `master` and a dispatch then fetch the
+`docs-site` branch when `git ls-remote` finds it, assemble the site with `docs_versions.py assemble`
+and upload it, and the deploy job runs on `master` alone, the one branch the `github-pages`
+environment accepts. A push to `docs-site` runs nothing, since the branch holds no workflow file.
+`agents/docs-site.md` describes the versioned site.
+
 ## Releases
 
 Preview a release's notes: `python3 scripts/changelog_section.py 0.1.0` (what the tag build puts in
@@ -65,14 +73,15 @@ the release body; it refuses a section with no date)
 Cut a release: `docs/developing/releasing.md` holds the order (bump the version, every requirement
 and the template's three, and on a breaking release the facade README's line, the guide's
 admonitions and its typed dependency snippets, regenerate `docs/license.html`, `cargo update
---workspace`, date the CHANGELOG, commit and push, run the checklist on that commit, then tag), the
-checklist the maintainer copies into an issue per release (both verified packaging passes in a
-fresh `CARGO_TARGET_DIR`, the second with the facade's features, `gh workflow run ci.yml --ref
-<branch>` for the `downstream`, `msrv`, `features` and `docs` jobs, a native check on the pinned
-nightly, `cargo semver-checks`, a WGSL diff and a review of the hidden items another crate calls on
-a patch release, `cargo publish --workspace --dry-run --locked` in a fresh `CARGO_TARGET_DIR`), the
-paced publish and the stability policy. The maintainer runs every publish by hand. Never tag,
-publish or bump the version unasked.
+--workspace`, date the CHANGELOG, commit and push, run the checklist on that commit, tag, publish
+the crates, then publish the docs with `python3 scripts/docs_versions.py publish v0.x.y`, commit on
+`docs-site`, push it and run `gh workflow run docs.yml --ref master`), the checklist the maintainer
+copies into an issue per release (both verified packaging passes in a fresh `CARGO_TARGET_DIR`, the
+second with the facade's features, `gh workflow run ci.yml --ref <branch>` for the `downstream`,
+`msrv`, `features` and `docs` jobs, a native check on the pinned nightly, `cargo semver-checks`, a
+WGSL diff and a review of the hidden items another crate calls on a patch release, `cargo publish
+--workspace --dry-run --locked` in a fresh `CARGO_TARGET_DIR`), the paced publish and the stability
+policy. The maintainer runs every publish by hand. Never tag, publish or bump the version unasked.
 
 ## Third-party licence page
 

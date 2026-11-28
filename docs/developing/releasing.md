@@ -49,6 +49,7 @@ Copy the checklist into an issue titled "Release 0.x.y" once the release branch 
       `git grep -n 'doc(hidden)' -- crates` lists the hidden items.
 - [ ] `CARGO_TARGET_DIR="$(mktemp -d)" cargo publish --workspace --dry-run --locked`
 - [ ] `master` fast-forwards to this commit: `git fetch origin && git merge-base --is-ancestor origin/master HEAD`
+- [ ] Once the crates are published, the release's docs are on `docs-site`, and the version selector of https://micfong-z.github.io/henad/latest/ shows the release's major and minor.
 ```
 
 The two packaging passes build every crate from its tarball, against the other crates' tarballs, before anything is uploaded.
@@ -71,7 +72,7 @@ The shared modules under `crates/henad-core/src/` form a separate interface, and
 ## Cutting a release
 
 A release is prepared on a branch of its own, and `master` moves only once the release is ready.
-The site and the web app deploy from `master`, and the template's `fetch` command downloads a tag that has to exist when the site deploys.
+The web app and the development docs deploy from `master`, and the template's `fetch` command downloads a tag that has to exist when the site deploys.
 
 1. **Bump the version on a release branch.**
    `git switch -c release-0.4.0` starts the branch from `master`.
@@ -133,14 +134,29 @@ The site and the web app deploy from `master`, and the template's `fetch` comman
     git push origin master v0.4.0
     ```
 
-    The push deploys the site and the web app, and drafts the release.
-    The guide names a version that crates.io lacks until the next step publishes the crates.
+    The push deploys the web app and the development docs, and drafts the release.
+    The development docs name a version that crates.io lacks until the next step publishes the crates.
 
 9. **Publish the crates**, as [below](#publishing-to-cratesio).
 
-10. **Read the draft and publish it.**
+10. **Publish the docs of the release**, as [below](#the-documentation-site).
 
-11. **Check the deployed web app.**
+    ```bash
+    python3 scripts/docs_versions.py publish v0.4.0
+    git -C ../henad-docs-site add 0.4
+    git -C ../henad-docs-site commit -m "docs: publish 0.4"
+    git -C ../henad-docs-site push origin docs-site
+    gh workflow run docs.yml --ref master
+    ```
+
+    `publish` builds the tag into the `0.4/` folder of the worktree that has `docs-site` checked out, here `../henad-docs-site`, and replaces the folder of an earlier patch release.
+    `git worktree add ../henad-docs-site docs-site` adds that worktree once.
+    A push to `docs-site` runs no workflow, since the branch holds no workflow file.
+    The dispatch runs the docs workflow on `master`, which deploys the site with the new folder as `latest/`.
+
+11. **Read the draft and publish it.**
+
+12. **Check the deployed web app.**
     Its About window shows the released version once `master` has deployed.
 
 ## Publishing to crates.io
@@ -224,11 +240,46 @@ cargo install --locked --config profile.release.opt-level=2 henad-app henad-cli
 `cargo install` builds a package as the root, and a package carries no profiles.
 Without the `--config` it would build at Cargo's default of 3.
 
-The site and the web app deploy from `master`, never from a tag.
-The docs workflow publishes the site on every push to `master` that changes a file other than the root `README.md`.
-The web app is a Vercel project whose production deploys from `master`, with the install and build commands in `vercel.json`: the dated nightly and Trunk at the releases pinned in `templates/model-project/scripts/`, then `./scripts/build_web.sh build --release`.
-The guide includes its code from the template, the tutorial crate and the facade's example, and between releases it can show calls that the published crates lack.
+The web app deploys from `master`, never from a tag.
+It is a Vercel project whose production deploys from `master`, with the install and build commands in `vercel.json`: the dated nightly and Trunk at the releases pinned in `templates/model-project/scripts/`, then `./scripts/build_web.sh build --release`.
+
+## The documentation site
+
+The site keeps the docs of each minor release from 0.3 on:
+
+```text
+micfong-z.github.io/henad/
+├── versions.json   dev, then the releases newest first, the newest with the alias latest
+├── index.html      redirects to latest/
+├── 404.html        sends a path that names no version to the same path under latest/
+├── latest/         a copy of the newest release
+├── dev/            built from master
+├── 0.4/            built at the newest v0.4 tag
+└── 0.3/            built at v0.3.0
+```
+
+The `docs-site` branch holds the release folders and a README, and changes only at a release.
+`scripts/docs_versions.py publish` builds a tag into its folder, with the tag's own `uv.lock` and the code its pages include.
+The docs workflow runs on every push to `master` that changes a file other than the root `README.md`, and on a dispatch.
+It builds `dev/` from `master`, adds the folders of `docs-site` and the root files, and deploys the site through GitHub Actions.
+A pull request builds `dev/` alone.
+Only a run on `master` deploys, since the `github-pages` environment accepts deploys from `master` alone.
+
+Every version's pages carry a canonical link to the same page under `latest/`, and every version but the newest release shows a banner linking there.
+A link from before the versions, such as `/henad/guide/app/`, reaches the same page under `latest/` through `404.html`.
+The development docs include their code from the template, the tutorial crate and the facade's example, and between releases they can show calls that the published crates lack.
 Every page that includes template or tutorial code states the Henad version it describes.
+
+To check the site before a push, build `dev/` and assemble it with the folders of a `docs-site` worktree:
+
+```bash
+python3 scripts/docs_versions.py build dev /tmp/henad-docs/dev
+python3 scripts/docs_versions.py assemble ../henad-docs-site /tmp/henad-docs/dev /tmp/henad-docs/site/henad
+python3 -m http.server -d /tmp/henad-docs/site
+```
+
+The site then opens at http://localhost:8000/henad/.
+`http.server` answers a missing page with its own error page, where GitHub Pages serves `404.html`.
 
 ## Stability
 

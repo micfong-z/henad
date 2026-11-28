@@ -1,5 +1,8 @@
 name: Docs
 
+# The site holds a folder per minor release, kept on the docs-site branch, and dev, built from master here. The
+# docs-site branch holds no workflow file, and a push to it runs nothing. A release dispatches this workflow on master
+# once docs-site is pushed.
 on:
   push:
     branches: [master]
@@ -26,17 +29,42 @@ jobs:
         with:
           enable-cache: true
 
-      # `--locked` fails rather than silently resolving a newer Zensical than uv.lock pins.
-      - name: Build
-        run: uv run --locked zensical build
+      # The build runs `uv run --locked zensical build`. `--locked` fails rather than silently resolving a newer
+      # Zensical than uv.lock pins.
+      - name: Build dev
+        run: python3 scripts/docs_versions.py build dev "$RUNNER_TEMP/dev"
+
+      # Before the branch exists, the site holds dev alone. `git ls-remote --exit-code` exits with 2 for a missing
+      # branch, and any other failure stops the run instead of deploying a site without the releases.
+      - name: Fetch the released versions
+        if: github.event_name != 'pull_request'
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/archive"
+          status=0
+          git ls-remote --exit-code --heads origin docs-site > /dev/null || status=$?
+          if [ "$status" -eq 0 ]; then
+            git fetch --depth=1 --no-tags origin docs-site
+            git archive FETCH_HEAD | tar -x -C "$RUNNER_TEMP/archive"
+          elif [ "$status" -eq 2 ]; then
+            echo "::notice::No docs-site branch. The site will hold dev alone."
+          else
+            exit "$status"
+          fi
+
+      - name: Assemble
+        if: github.event_name != 'pull_request'
+        run: python3 scripts/docs_versions.py assemble "$RUNNER_TEMP/archive" "$RUNNER_TEMP/dev" site
 
       - uses: actions/upload-pages-artifact@v5
+        if: github.event_name != 'pull_request'
         with:
           path: site
 
   deploy:
     name: deploy to Pages
-    if: github.event_name == 'push'
+    # A push to master, or a dispatch on master. The github-pages environment takes deploys from master alone.
+    if: github.ref == 'refs/heads/master'
     needs: build
     runs-on: ubuntu-24.04
     permissions:

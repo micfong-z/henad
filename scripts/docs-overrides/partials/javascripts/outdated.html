@@ -1,0 +1,5 @@
+{#-
+  The theme's script with the page's location as the base of `base_url`. Without a base, `new URL` rejects the
+  relative `base_url` of every page, and the banner of an outdated version appears only once the bundle has loaded.
+-#}
+<script>var el=document.querySelector("[data-md-component=outdated]"),base=new URL("{{ base_url }}",location),outdated=__md_get("__outdated",sessionStorage,base);!0===outdated&&el&&(el.hidden=!1)</script>
