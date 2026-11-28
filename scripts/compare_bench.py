@@ -646,8 +646,8 @@ def summarise(times: list[float], steps: int, population: int) -> dict:
         "median_s": median,
         "max_s": max(times),
         "mean_s": mean,
-        # Throughput from the median, which is what the ratio tables rank on. Derived from the mean
-        # these disagreed with the table beside them by up to 8%.
+        # Throughput from the median, which is what the tables and curves report. Derived from the
+        # mean these disagreed with the table beside them by up to 8%.
         "std_dev_s": statistics.pstdev(times) if len(times) > 1 else 0.0,
         "steps_per_sec": steps / median if median > 0 else "",
         "updates_per_sec": steps * population / median if median > 0 else "",

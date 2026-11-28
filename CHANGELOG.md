@@ -5,6 +5,10 @@ Henad uses [semantic versioning](https://semver.org/spec/v2.0.0.html) for its re
 
 ## [Unreleased]
 
+### Changed
+
+- The benchmarks page shows the median time per step of each engine in µs, ms or s, instead of times relative to Henad on one thread, with the spread of the repetitions, and says what is timed and how.
+
 ## [0.4.0] - 2026-11-26
 
 The app has a new Editor tab for writing models as sheets, node graphs or WGSL grid rules, and running and sweeping them on the GPU without Rust.

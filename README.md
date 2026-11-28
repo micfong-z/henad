@@ -16,17 +16,17 @@ Try Henad on https://henad.micfong.space. Documentation is at https://micfong-z.
   <picture align="center">
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/benchmarks/headline_game_of_life_readme-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="docs/assets/benchmarks/headline_game_of_life_readme-light.svg">
-    <img alt="Time taken to run 100 steps of Game of Life on a 1024² grid." src="docs/assets/benchmarks/headline_game_of_life_readme-light.svg" width="49%" align="top">
+    <img alt="Median time per step of Game of Life on a 1024² grid, for each engine." src="docs/assets/benchmarks/headline_game_of_life_readme-light.svg" width="49%" align="top">
   </picture>
   <picture align="center">
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/benchmarks/boids_seconds_readme-dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/benchmarks/boids_seconds_readme-light.svg">
-    <img alt="Time taken to run 100 steps of Boids flocking, from 1,000 to 1,000,000 agents." src="docs/assets/benchmarks/boids_seconds_readme-light.svg" width="49%" align="top">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/benchmarks/boids_step_time_readme-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/benchmarks/boids_step_time_readme-light.svg">
+    <img alt="Median time per step of Boids flocking, from 1,000 to 1,000,000 agents, for each engine." src="docs/assets/benchmarks/boids_step_time_readme-light.svg" width="49%" align="top">
   </picture>
 </p>
 
 <p align="center">
-  <i>Left: 100 steps of Game of Life on a 1024&sup2; grid. Right: 100 steps of Boids flocking with various population.</i>
+  <i>Median time per step on one machine, lower is faster. Left: Game of Life on a 1024&sup2; grid. Right: Boids flocking from 1,000 to 1,000,000 agents.</i>
 </p>
 
 See [Benchmarks](https://micfong-z.github.io/henad/benchmarks/) for more details.

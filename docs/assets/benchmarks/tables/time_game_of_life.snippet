@@ -1,0 +1,10 @@
+| engine | 64² | 128² | 256² | 512² | 1024² | 2048² | 4096² |
+|---|---|---|---|---|---|---|---|
+| Agents.jl | 52.5 µs | 203 µs | 843 µs | 3.28 ms | 14.4 ms | 64.1 ms | 265 ms |
+| Henad, 1 thread | 2.72 µs | 5.61 µs | 13.1 µs | 37.5 µs | 115 µs | 408 µs | 1.60 ms |
+| Henad, GPU | 7.39 µs | 7.35 µs | 7.59 µs | 7.18 µs | 7.41 µs | 9.96 µs | 12.7 µs |
+| Henad, all cores | 2.67 µs | 8.85 µs | 11.0 µs | 14.2 µs | 34.5 µs | 101 µs | 331 µs |
+| MASON | 10.1 µs | 37.7 µs | 148 µs | 581 µs | 2.34 ms | 10.4 ms | 38.5 ms |
+| Mesa | 2.61 ms | 10.3 ms | 43.2 ms | 190 ms | 835 ms | over budget | not reached |
+| NetLogo | 207 µs | 1.02 ms | 4.84 ms | 75.2 ms | 382 ms | over budget | not reached |
+| krABMaga | 51.9 µs | 213 µs | 829 µs | 3.34 ms | 13.5 ms | 54.3 ms | 219 ms |

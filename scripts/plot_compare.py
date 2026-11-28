@@ -5,10 +5,10 @@
 # ///
 """Turn a cross-engine sweep into the figures and tables the benchmarks page includes.
 
-Reads whatever `compare_bench.py` wrote and produces, per model, the measured time against scale,
-two throughput curves derived from it, and a table of median times normalised to Henad on one
-thread. Lines of code come from `benchmarks/loc_manifest.toml`, the secondary metric the Agents.jl
-comparison reports next to time: how much a model costs to express.
+Reads whatever `compare_bench.py` wrote and produces, per model, the median time per step against
+scale with the spread of the repetitions, two throughput curves derived from it, and a table of the
+median times per step. Lines of code come from `benchmarks/loc_manifest.toml`, the secondary metric
+the Agents.jl comparison reports next to time: how much a model costs to express.
 
     uv run scripts/plot_compare.py results/compare/<host>_<date>.csv
     uv run scripts/plot_compare.py results/compare/<host>_<date>.csv --publish
@@ -118,6 +118,38 @@ def number(row: dict, key: str) -> float | None:
         return None
 
 
+def step_time(row: dict, key: str = "median_s") -> float | None:
+    """Seconds per step: the repetition time in `key` divided by the steps a repetition timed."""
+    seconds, steps = number(row, key), number(row, "steps")
+    if seconds is None or not steps:
+        return None
+    return seconds / steps
+
+
+# Units of a duration, each used while the rounded value is at least its limit.
+TIME_UNITS = ((1.0, 1.0, "s"), (1e-3, 1e3, "ms"), (1e-6, 1e6, "µs"), (0.0, 1e9, "ns"))
+
+
+def time_text(seconds: float) -> str:
+    """A duration at three significant figures, in the unit that keeps it from 1 to 999."""
+    rounded = float(f"{seconds:.3g}")
+    value, unit = rounded, "s"
+    for limit, scale, name in TIME_UNITS:
+        if rounded >= limit:
+            value, unit = rounded * scale, name
+            break
+    decimals = max(0, 2 - math.floor(math.log10(value))) if value > 0 else 0
+    return f"{value:.{decimals}f} {unit}"
+
+
+def tick_time(value: float, _pos: float = 0) -> str:
+    """A duration for an axis tick, with no trailing zeros: "10 µs", not "10.0 µs"."""
+    figure, unit = time_text(value).split(" ")
+    if "." in figure:
+        figure = figure.rstrip("0").rstrip(".")
+    return f"{figure} {unit}"
+
+
 def si(value: float, _pos: float = 0) -> str:
     for limit, suffix in ((1e12, "T"), (1e9, "G"), (1e6, "M"), (1e3, "k")):
         if abs(value) >= limit:
@@ -175,36 +207,18 @@ def series_of(rows: list[dict]) -> dict[Series, list[dict]]:
 HEADLINE = {"model": "game_of_life", "scale": 1024, "stem": "headline_game_of_life"}
 
 
-def human_time(seconds: float) -> str:
-    if seconds < 1.0:
-        return f"{seconds * 1000:.1f} ms" if seconds < 0.01 else f"{seconds * 1000:.0f} ms"
-    return f"{seconds:.1f} s" if seconds < 10 else f"{seconds:.0f} s"
-
-
-def speedup(factor: float) -> str:
-    """A multiple against the slowest bar, at three significant figures.
-
-    Mesa's row is a median over four reps, so the sixth digit of `178171` would be invented.
-    """
-    if factor < 10:
-        return f"{factor:.1f}x"
-    if factor < 1000:
-        return f"{factor:.0f}x"
-    digits = math.floor(math.log10(factor))
-    return f"{round(factor, -(digits - 2)):,.0f}x"
-
-
 def draw_headline(rows: list[dict], out: Path, theme: dict[str, str], compact: bool = False) -> bool:
-    """One rung as a sorted bar chart. Log axis, since the rung spans four orders of magnitude."""
+    """One rung as a sorted bar chart of median time per step. Log axis, since the rung spans five orders
+    of magnitude."""
     points = [
         r
         for r in rows
-        if r["model"] == HEADLINE["model"] and int(r["scale"]) == HEADLINE["scale"] and number(r, "median_s")
+        if r["model"] == HEADLINE["model"] and int(r["scale"]) == HEADLINE["scale"] and step_time(r)
     ]
     if not points:
         return False
     ranked = sorted(
-        ((number(r, "median_s"), Series(r["engine"], r["variant"]), r["status"]) for r in points),
+        ((step_time(r), Series(r["engine"], r["variant"]), r["status"]) for r in points),
         key=lambda p: p[0],
     )
 
@@ -222,13 +236,12 @@ def draw_headline(rows: list[dict], out: Path, theme: dict[str, str], compact: b
     ax.set_yticks(ys, [series.label for _, series, _ in ranked])
     for tick, (_, series, _) in zip(ax.get_yticklabels(), ranked):
         tick.set_fontweight("bold" if series is ranked[0][1] else "normal")
-    slowest = max(times)
     for y, (t, _, status) in zip(ys, ranked):
         star = "" if status == "ok" else " *"
         ax.text(
             t * 1.3,
             y,
-            f"{human_time(t)}{star}  ({speedup(slowest / t)})",
+            f"{time_text(t)}{star}",
             va="center",
             fontsize=8.5,
             color=theme["text"],
@@ -242,10 +255,10 @@ def draw_headline(rows: list[dict], out: Path, theme: dict[str, str], compact: b
         ticks.append(tick)
         tick *= 10
     ax.set_xticks(ticks)
-    ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _p: human_time(v).replace(".0", "")))
+    ax.xaxis.set_major_formatter(FuncFormatter(tick_time))
     ax.xaxis.set_minor_formatter(NullFormatter())
-    ax.set_title(MODEL_TITLES.get(HEADLINE["model"], HEADLINE["model"]))
-    ax.set_xlabel("time")
+    ax.set_title(f"{MODEL_TITLES.get(HEADLINE['model'], HEADLINE['model'])}, {HEADLINE['scale']}² grid")
+    ax.set_xlabel("median time per step")
     ax.grid(axis="y", visible=False)
     for side in ("left", "right", "top"):
         ax.spines[side].set_visible(False)
@@ -259,13 +272,17 @@ def draw_headline(rows: list[dict], out: Path, theme: dict[str, str], compact: b
     return True
 
 
-def y_label(metric: str, points: list[dict]) -> str:
+def y_label(metric: str) -> str:
     if metric == "steps_per_sec":
         return "steps / second"
     if metric == "updates_per_sec":
         return "cell or agent updates / second"
-    steps = {r["steps"] for r in points}
-    return f"seconds for {steps.pop()} steps" if len(steps) == 1 else "seconds"
+    return "median time per step"
+
+
+def plotted(row: dict, metric: str) -> float | None:
+    """The value a curve draws for `row`: time per step for the time metric, the column otherwise."""
+    return step_time(row) if metric == "median_s" else number(row, metric)
 
 
 def draw_model(
@@ -282,16 +299,28 @@ def draw_model(
 
     drawn = False
     for series, group in sorted(series_of(points).items(), key=lambda kv: kv[0].label):
-        measured = sorted((r for r in group if number(r, metric)), key=lambda r: int(r["scale"]))
+        measured = sorted((r for r in group if plotted(r, metric)), key=lambda r: int(r["scale"]))
         if not measured:
             continue
         xs = [int(r["scale"]) for r in measured]
-        ys = [number(r, metric) for r in measured]
+        ys = [plotted(r, metric) for r in measured]
         color, line, marker = series.style
         ax.plot(xs, ys, line, marker=marker, color=color, label=series.label, linewidth=1.6, markersize=4.5)
+        if metric == "median_s":
+            # Fastest to slowest repetition at each point. A difference between two points that sits
+            # inside these bars is noise between repetitions.
+            spans = [(int(r["scale"]), step_time(r, "min_s"), step_time(r, "max_s")) for r in measured]
+            spans = [(x, low, high) for x, low, high in spans if low and high]
+            ax.vlines(
+                [x for x, _, _ in spans],
+                [low for _, low, _ in spans],
+                [high for _, _, high in spans],
+                color=color,
+                linewidth=1.0,
+            )
         # A rung that ran out of budget still timed the reps it finished. Hollow, since a median
         # over two reps is not the same measurement as one over five.
-        short = [(int(r["scale"]), number(r, metric)) for r in measured if r["status"] != "ok"]
+        short = [(int(r["scale"]), plotted(r, metric)) for r in measured if r["status"] != "ok"]
         if short:
             ax.plot(
                 [x for x, _ in short],
@@ -323,9 +352,11 @@ def draw_model(
     ax.set_xscale("log")
     ax.set_yscale("log")
     ax.set_xlabel(AXIS_LABELS.get(axis, axis))
-    ax.set_ylabel(y_label(metric, points))
+    ax.set_ylabel(y_label(metric))
     ax.set_title(MODEL_TITLES.get(model, model))
-    ax.yaxis.set_major_formatter(FuncFormatter(si))
+    ax.yaxis.set_major_formatter(FuncFormatter(tick_time if metric == "median_s" else si))
+    if metric == "median_s":
+        ax.yaxis.set_minor_formatter(NullFormatter())
     ax.xaxis.set_major_formatter(FuncFormatter(si))
     # Outside the axes. Inside, a legend covers data on every figure where a slow engine stops
     # early and leaves the top-left empty on some models and not others.
@@ -342,17 +373,12 @@ def draw_model(
     return True
 
 
-def ratio_table(rows: list[dict], model: str) -> str:
-    """Median time against Henad on one thread. Above 1 is slower than Henad."""
+def time_table(rows: list[dict], model: str) -> str:
+    """Median time per step of every engine at every size. Lower is faster."""
     points = [r for r in rows if r["model"] == model]
     if not points:
         return ""
     scales = sorted({int(r["scale"]) for r in points})
-    baseline = {
-        int(r["scale"]): number(r, "median_s")
-        for r in points
-        if r["engine"] == "henad" and r["variant"] == "1t" and r["status"] == "ok"
-    }
 
     axis = points[0]["axis"]
     header = ["engine"] + [scale_label(s, axis) for s in scales]
@@ -368,13 +394,8 @@ def ratio_table(rows: list[dict], model: str) -> str:
             if row["status"] != "ok":
                 cells.append(INCOMPLETE.get(row["status"], row["status"]) or "not run")
                 continue
-            mine, base = number(row, "median_s"), baseline.get(scale)
-            if not base:
-                # No Henad row to divide by, or a zero one. An empty cell here would read as
-                # "this engine never ran".
-                cells.append("no baseline")
-            else:
-                cells.append(f"{mine / base:.2f}" if mine else "")
+            seconds = step_time(row)
+            cells.append(time_text(seconds) if seconds else "")
         lines.append("| " + " | ".join([series.label] + cells) + " |")
     return "\n".join(lines) + "\n"
 
@@ -551,7 +572,7 @@ def main() -> int:
     made = []
     for model in sorted({r["model"] for r in rows}):
         for metric, stem in (
-            ("median_s", "seconds"),
+            ("median_s", "step_time"),
             ("steps_per_sec", "steps_per_sec"),
             ("updates_per_sec", "updates_per_sec"),
         ):
@@ -559,9 +580,9 @@ def main() -> int:
                 lambda t, th, m=model, mt=metric: draw_model(rows, m, mt, t, th),
                 out / f"{model}_{stem}",
             )
-        table = ratio_table(rows, model)
+        table = time_table(rows, model)
         if table:
-            path = out / "tables" / f"ratio_{model}.snippet"
+            path = out / "tables" / f"time_{model}.snippet"
             path.write_text(table)
             made.append(path)
 
@@ -570,7 +591,7 @@ def main() -> int:
     made += themed(lambda t, th: draw_headline(rows, t, th, compact=True), out / f"{HEADLINE['stem']}_readme")
     made += themed(
         lambda t, th: draw_model(rows, "boids", "median_s", t, th, compact=True),
-        out / "boids_seconds_readme",
+        out / "boids_step_time_readme",
     )
 
     (out / "tables" / "engines.snippet").write_text(engines_table(rows))

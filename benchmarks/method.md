@@ -26,7 +26,8 @@ The step loop, and nothing else.
 Construction, the initial population, warm-up and teardown all sit outside the window, and each engine times itself with its own monotonic clock rather than the wall time of its process.
 An engine that compiles or JITs runs one full untimed rep first.
 
-Every rep is recorded and both the tables and the curves report the median.
+Every rep is recorded, and both the tables and the curves report the median rep time divided by the timed steps, a time per step.
+The curves also draw a bar from the fastest rep to the slowest at each point.
 The driver computes that itself from the per-rep times, so no engine's own arithmetic reaches a published number, and each row says how many reps actually contributed.
 
 ## Scale
