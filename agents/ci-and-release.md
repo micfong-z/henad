@@ -109,3 +109,13 @@ so a Trunk bump changes both files. Threads on wasm need
 nightly needs `rust-src`. That script is the only supported way to build for the web; a bare
 `trunk build` produces a binary whose thread pool cannot start. It also unsets
 `CARGO_ENCODED_RUSTFLAGS`, which would otherwise outrank the `RUSTFLAGS` it sets.
+
+The root `index.html` holds a loading bar inside `loading_text`, the element henad-app's `start_web`
+removes once the app has started and writes a start failure into. `assets/loader.mjs`, which Trunk
+loads through `data-initializer`, fills the bar with the share of the wasm module downloaded, pulses
+it full with Starting until the app has started, and replaces it with the error of a failed load.
+Its total is the size of the shipped wasm file. Trunk measures the file before wasm-opt, and
+`scripts/web_wasm_size.sh`, a `post_build` hook in `Trunk.toml`, writes the shipped size into the
+page's `__trunkInitializer(init, '<wasm>', <size>, ...)` call. A Trunk bump has to keep that call's
+form. The hook fails the build when the page holds no such call or several, and the `web` job runs
+it. The template's page has no bar.

@@ -197,6 +197,7 @@ nav = [
             { "#110, 2026-11-24" = "developing/agent-record/20261124-110-fixes-windows-ci-docs-review-and-test-tiers.md" },
             { "#111, 2026-11-25" = "developing/agent-record/20261125-111-rtx-4090-rerun-on-a-9950x3d.md" },
             { "#112, 2026-11-26" = "developing/agent-record/20261126-112-release-0-4-0-review-and-card-editor-fixes.md" },
+            { "#113, 2026-12-01" = "developing/agent-record/20261201-113-web-loading-progress-bar.md" },
         ] },
     ] },
 ]

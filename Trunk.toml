@@ -6,3 +6,10 @@ filehash = false
 # `dist/` has to send them as well.
 [serve]
 headers = { "Cross-Origin-Opener-Policy" = "same-origin", "Cross-Origin-Embedder-Policy" = "require-corp" }
+
+# Writes the size of the wasm file that ships into the page, for the loading bar of assets/loader.mjs. Trunk's own
+# figure is the size before wasm-opt.
+[[hooks]]
+stage = "post_build"
+command = "sh"
+command_arguments = ["scripts/web_wasm_size.sh"]

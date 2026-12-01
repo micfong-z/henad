@@ -12,6 +12,7 @@ Henad uses [semantic versioning](https://semver.org/spec/v2.0.0.html) for its re
 ### Changed
 
 - The benchmarks page shows the median time per step of each engine in µs, ms or s, instead of times relative to Henad on one thread, with the spread of the repetitions, and says what is timed and how.
+- The web app shows a progress bar with the share of the download while it loads, instead of a spinner, and the reason when the load fails.
 
 ## [0.4.0] - 2026-11-26
 
